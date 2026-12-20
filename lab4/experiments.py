@@ -14,6 +14,7 @@ from apf import (cross4, scenario, simulate, rule_apf, repulsion_pair,
 VARIANT = 1
 SCHEME = "А"
 EPS = 0.05
+BETAS = [0.0, 0.1, 0.5, 1.0, 2.0]
 OUT = "results"
 os.makedirs(OUT, exist_ok=True)
 FIELDS = ["run", "algorithm", "N", "params", "start_robot1", "start_robot3", "arrived", "collisions",
@@ -108,11 +109,36 @@ def part1():
     return res
 
 
+def part2():
+    rows, table = [], {}
+    for n in (4, 8, 12):
+        for b in BETAS:
+            s, g = scenario(n)
+            r = simulate(s, g, rule_apf(b), name=f"N{n}-β{b:g}")
+            note = "(= запуск №1 частини І)" if (n == 4 and b == 0) else ""
+            rows.append(row(r, f"II-{n}-{b:g}", note)); table[(n, b)] = r
+    print_rows("Частина ІІ. APF + бічний обхід F = A + B + β·R90(B), ε = 0", rows,
+               cols=("run", "N", "algorithm", "arrived", "collisions", "min_dist", "last_step", "reason", "success"))
+    save_csv("part2_runs.csv", rows)
+    print("\nВибір β за критерієм варіанта (А — «час»: мінімум кроків, за рівності — більша min d):")
+    choice = {}
+    for n in (4, 8, 12):
+        ok = [(table[(n, b)].last_step, -table[(n, b)].min_dist, b) for b in BETAS if table[(n, b)].success]
+        if not ok:
+            print(f"  N = {n}: успішних запусків немає"); continue
+        steps, negd, b = min(ok)
+        choice[n] = b
+        others = ", ".join(f"β={bb:g}: {st} кр., d={-dd:.4f}" for st, dd, bb in sorted(ok))
+        print(f"  N = {n}: β = {b:g} ({steps} кроків, min d = {-negd:.4f}); успішні: {others}")
+    return table, choice
+
+
 def main():
     print(f"Варіант {VARIANT}: схема {SCHEME}, ε = {EPS}. Параметри: K_att={K_ATT}, K_rep={K_REP}, R={R_SENSE}, "
           f"v_max={V_MAX}, dt={DT}, допуск={GOAL_TOL}, ліміт={MAX_STEPS}")
     self_checks()
     part1()
+    part2()
 
 
 if __name__ == "__main__":
