@@ -183,3 +183,26 @@ def simulate(starts, goals, rule=None, name="", max_steps=MAX_STEPS, record_forc
                      reason=reason, success=success, traj=traj, starts=np.array(starts),
                      goals=G, arrive_step=arrive_step, forces=forces)
 
+
+def rule_custom(beta: float = 0.5, r_goal: float = 1.0, d_safe: float = 1.5, k_crowd: float = 0.0, n0: int = 2):
+    """Власне правило (частина ІІІ): «послаблення біля цілі + підсилення в натовпі».
+    1) Біля власної цілі (‖g_i − p_i‖ < r_goal) відштовхування від сусідів, далших за d_safe,
+       множиться на ‖g_i − p_i‖ / r_goal (згасає до 0 на цілі); від близьких сусідів (d ≤ d_safe)
+       робот відштовхується повністю — безпека зберігається.
+    2) Коефіцієнт відштовхування зростає з кількістю сусідів у радіусі 3:
+       K_i = K_REP · (1 + k_crowd · max(0, m_i − n0)).
+    3) Бічний обхід, як у частині ІІ: F = A + B + β R90(B)."""
+    def rule(i, P, G, nb, Bi, Ai):
+        nb = nb[nb != i]
+        dg = np.linalg.norm(G[i] - P[i])
+        fade = min(1.0, dg / r_goal)
+        crowd = 1.0 + k_crowd * max(0, len(nb) - n0)
+        B = np.zeros(2)
+        for j in nb:
+            d = np.linalg.norm(P[i] - P[j])
+            w = 1.0 if d <= d_safe else fade
+            B += w * crowd * repulsion_pair(P[i], P[j])
+        return Ai + B + beta * rot90(B)
+    rule.label = "Власне правило"
+    rule.params = {"beta": beta, "r_goal": r_goal, "d_safe": d_safe, "k_crowd": k_crowd, "n0": n0}
+    return rule

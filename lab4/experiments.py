@@ -8,13 +8,14 @@ import os
 
 import numpy as np
 
-from apf import (cross4, scenario, simulate, rule_apf, repulsion_pair,
+from apf import (cross4, scenario, simulate, rule_apf, rule_custom, repulsion_pair,
                  K_ATT, K_REP, R_SENSE, V_MAX, DT, GOAL_TOL, MAX_STEPS)
 
 VARIANT = 1
 SCHEME = "А"
 EPS = 0.05
 BETAS = [0.0, 0.1, 0.5, 1.0, 2.0]
+CUSTOM = dict(beta=0.5, r_goal=1.0, d_safe=1.5, k_crowd=0.2)
 OUT = "results"
 os.makedirs(OUT, exist_ok=True)
 FIELDS = ["run", "algorithm", "N", "params", "start_robot1", "start_robot3", "arrived", "collisions",
@@ -133,12 +134,50 @@ def part2():
     return table, choice
 
 
+def part3():
+    rows, res = [], {}
+    for n in (14, 16):
+        for lab, rule in [("APF+обхід", rule_apf(0.5)), ("власне", rule_custom(**CUSTOM))]:
+            s, g = scenario(n)
+            r = simulate(s, g, rule, name=f"N{n}-{lab}")
+            rows.append(row(r, f"III-{n}-{'β0.5' if lab == 'APF+обхід' else 'own'}")); res[(n, lab)] = r
+    print_rows("Частина ІІІ. N = 14 і 16: APF + обхід (β = 0.5) vs власне правило", rows,
+               cols=("run", "N", "algorithm", "arrived", "collisions", "min_dist", "last_step", "reason", "success"))
+    save_csv("part3_runs.csv", rows)
+    # діагностика гіпотези: відстань до цілі в кінці для β = 0.5
+    for n in (14, 16):
+        r = res[(n, "APF+обхід")]
+        dg = np.linalg.norm(r.traj[-1] - r.goals, axis=1)
+        spacing = 2 * 5 * np.sin(np.pi / n)
+        print(f"  N = {n}, β = 0.5: відстань між сусідніми цілями {spacing:.3f} (< R = 3); "
+              f"кінцева відстань до цілі {dg.min():.3f}…{dg.max():.3f} (допуск {GOAL_TOL})")
+    # аблація власного правила
+    abl = []
+    for lab, tag, kw in [("лише послаблення біля цілі (k_crowd = 0)", "fade", dict(CUSTOM, k_crowd=0.0)),
+                         ("лише підсилення в натовпі (без послаблення)", "crowd", dict(CUSTOM, r_goal=1e-12))]:
+        for n in (14, 16):
+            s, g = scenario(n)
+            r = simulate(s, g, rule_custom(**kw))
+            r.algorithm = "Власне: " + tag
+            abl.append(row(r, f"abl-{n}-{tag}", lab))
+    print_rows("Аблація власного правила (додатково): fade — лише послаблення біля цілі, crowd — лише підсилення в натовпі", abl,
+               cols=("run", "N", "algorithm", "arrived", "collisions", "min_dist", "last_step", "reason", "success"))
+    save_csv("part3_ablation.csv", abl)
+    s, g = cross4(eps1=(EPS, 0))
+    r = simulate(s, g, rule_custom(**CUSTOM))
+    print(f"\nВласне правило в умовах запуску №5: прибули {r.arrived}/4, зіткнень {r.collisions}, "
+          f"min d = {r.min_dist:.4f}, крок {r.last_step}, {r.reason}")
+    return res
+
+
 def main():
     print(f"Варіант {VARIANT}: схема {SCHEME}, ε = {EPS}. Параметри: K_att={K_ATT}, K_rep={K_REP}, R={R_SENSE}, "
           f"v_max={V_MAX}, dt={DT}, допуск={GOAL_TOL}, ліміт={MAX_STEPS}")
+    print(f"Параметри власного правила: {CUSTOM}")
     self_checks()
     part1()
     part2()
+    part3()
 
 
 if __name__ == "__main__":
